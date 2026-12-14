@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>워터폴 차트 실시간 테스트</title>
+  <script src="https://cdn.jsdelivr.net/npm/echarts@5/dist/echarts.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px;
+      background: #f4f6f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Malgun Gothic", sans-serif;
+      color: #222;
+    }
+    .container {
+      max-width: 680px;
+      margin: 0 auto;
+    }
+    .control-panel {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px 24px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+      margin-bottom: 20px;
+    }
+    .control-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px 16px;
+    }
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .field label {
+      font-size: 13px;
+      font-weight: 600;
+      color: #555;
+    }
+    .field input {
+      padding: 10px 12px;
+      border: 1px solid #d5dbe3;
+      border-radius: 8px;
+      font-size: 15px;
+      outline: none;
+    }
+    .field input:focus {
+      border-color: #165dff;
+    }
+    .actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 16px;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .presets {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 9px 14px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .btn-preset {
+      background: #eef2f8;
+      color: #334155;
+    }
+    .btn-preset:hover {
+      background: #e2e8f0;
+    }
+    .btn-apply {
+      background: #165dff;
+      color: #ffffff;
+      padding: 10px 20px;
+      font-size: 14px;
+    }
+    .btn-apply:hover {
+      background: #0e47cc;
+    }
+    .chart-card {
+      background: #ffffff;
+      border-radius: 12px;
+      padding: 20px 24px;
+      box-shadow: 0 4px 16px rgba(0, 0, 0, 0.06);
+      height: 420px;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="control-panel">
+      <div class="control-grid">
+        <div class="field">
+          <label for="input-title">차트 제목</label>
+          <input id="input-title" type="text" value="인보험 실적" />
+        </div>
+        <div class="field">
+          <label for="input-unit">단위 (예: 만, 천)</label>
+          <input id="input-unit" type="text" value="만" />
+        </div>
+        <div class="field">
+          <label for="input-avg">최근 3개월 평균</label>
+          <input id="input-avg" type="number" value="100" step="any" />
+        </div>
+        <div class="field">
+          <label for="input-month">이번 달</label>
+          <input id="input-month" type="number" value="52" step="any" />
+        </div>
+      </div>
+
+      <div class="actions">
+        <div class="presets">
+          <button type="button" class="btn-preset" onclick="applyPreset('인보험 실적', '만', 100, 52)">양수 감소 (100 → 52)</button>
+          <button type="button" class="btn-preset" onclick="applyPreset('수정P', '천', -200, 300)">음수→양수 (-200 → 300)</button>
+          <button type="button" class="btn-preset" onclick="applyPreset('수정P', '천', 200, -150)">양수→음수 (200 → -150)</button>
+          <button type="button" class="btn-preset" onclick="applyPreset('수정P', '천', -100, -350)">음수 감소 (-100 → -350)</button>
+        </div>
+        <button type="button" class="btn-apply" onclick="renderFromInputs(true)">차트 그리기</button>
+      </div>
+    </div>
+
+    <div id="waterfall-chart" class="chart-card"></div>
+  </div>
+
+  <script>
+    let chart = echarts.init(document.getElementById('waterfall-chart'));
+
+    function getChartInstance(recreate = false) {
+      const dom = document.getElementById('waterfall-chart');
+      if (recreate && chart) {
+        chart.dispose();
+        chart = echarts.init(dom);
+      }
+      return chart;
+    }
+
+    function formatNumber(num) {
+      return Number(num).toLocaleString();
+    }
+
+    function drawWaterfallChart({ title, unit, avgVal, monthVal }, recreate = false) {
+      const instance = getChartInstance(recreate);
+      const deltaVal = monthVal - avgVal;
+      const avgLabel = `${formatNumber(avgVal)}${unit}`;
+      const monthLabel = `${formatNumber(monthVal)}${unit}`;
+
+      let deltaLabel = `0${unit}`;
+      if (deltaVal > 0) deltaLabel = `▲ ${formatNumber(deltaVal)}${unit}`;
+      else if (deltaVal < 0) deltaLabel = `▼ ${formatNumber(Math.abs(deltaVal))}${unit}`;
+
+      const bars = [
+        [
+          0,
+          Math.min(0, avgVal),
+          Math.max(0, avgVal),
+          '#b8bec6',
+          avgLabel,
+          '#222',
+          false,
+          avgVal
+        ],
+        [
+          1,
+          Math.min(avgVal, monthVal),
+          Math.max(avgVal, monthVal),
+          deltaVal >= 0 ? '#165dff' : '#b9382e',
+          deltaLabel,
+          deltaVal >= 0 ? '#165dff' : '#b9382e',
+          false,
+          deltaVal
+        ],
+        [
+          2,
+          Math.min(0, monthVal),
+          Math.max(0, monthVal),
+          monthVal >= 0 ? '#165dff' : '#b9382e',
+          monthLabel,
+          '#ffffff',
+          true,
+          monthVal
+        ]
+      ];
+
+      const allY = [0, avgVal, monthVal];
+      const rawMin = Math.min(...allY);
+      const rawMax = Math.max(...allY);
+      const span = Math.max(rawMax - rawMin, 10);
+      const yMin = rawMin - span * 0.28;
+      const yMax = rawMax + span * 0.35;
+
+      const option = {
+        title: {
+          text: title,
+          left: 'left',
+          top: 4,
+          textStyle: { fontSize: 20, fontWeight: 700, color: '#222' }
+        },
+        tooltip: {
+          trigger: 'item',
+          formatter: (params) => {
+            const labelText = params.value[4];
+            return `<strong>${params.name}</strong><br/>${labelText}`;
+          }
+        },
+        grid: { left: 24, right: 24, top: 86, bottom: 44 },
+        xAxis: {
+          type: 'category',
+          data: ['최근 3개월 평균', '증감', '이번 달'],
+          axisLine: { show: true, lineStyle: { color: '#d9dee7', width: 1.5 } },
+          axisTick: { show: false },
+          axisLabel: { margin: 14, fontSize: 15, fontWeight: 500, color: '#333' }
+        },
+        yAxis: {
+          type: 'value',
+          min: yMin,
+          max: yMax,
+          show: false
+        },
+        series: [
+          // 0) 0 기준선 전용 시리즈 (막대 뒤로 보내기 위해 z: 0 지정)
+          {
+            name: 'ZeroAxis',
+            type: 'line',
+            silent: true,
+            z: 0,
+            zlevel: 0,
+            data: [],
+            markLine: rawMin < 0
+              ? {
+                  symbol: ['none', 'none'],
+                  silent: true,
+                  z: 0,
+                  label: { show: false },
+                  lineStyle: {
+                    type: 'solid',
+                    color: '#e2e8f0',
+                    width: 1
+                  },
+                  data: [
+                    [
+                      { coord: ['최근 3개월 평균', 0] },
+                      { coord: ['이번 달', 0] }
+                    ]
+                  ]
+                }
+              : { data: [] }
+          },
+          // 1) 워터폴 custom 시리즈 (막대 z를 2로 명시해 앞에 배치)
+          {
+            type: 'custom',
+            name: 'Waterfall',
+            z: 2,
+            zlevel: 2,
+            animation: true,
+            animationDuration: 700,
+            animationEasing: 'cubicOut',
+            animationDurationUpdate: 500,
+            animationEasingUpdate: 'cubicOut',
+            renderItem: (params, api) => {
+              const catIdx = api.value(0);
+              const startY = api.value(1);
+              const endY = api.value(2);
+              const color = api.value(3);
+              const labelText = api.value(4);
+              const labelColor = api.value(5);
+              const isMonth = api.value(6);
+              const rawVal = api.value(7);
+
+              const topCoord = api.coord([catIdx, endY]);
+              const bottomCoord = api.coord([catIdx, startY]);
+              const barWidth = Math.min(88, api.size([1, 0])[0] * 0.55);
+              const x = topCoord[0] - barWidth / 2;
+              const y = topCoord[1];
+              const height = Math.max(bottomCoord[1] - topCoord[1], 3);
+
+              const animStartYVal = catIdx === 1 ? avgVal : 0;
+              const animStartCoordY = api.coord([catIdx, animStartYVal])[1];
+
+              const children = [
+                {
+                  type: 'rect',
+                  shape: { x, y, width: barWidth, height, r: 3 },
+                  style: { fill: color },
+                  enterFrom: {
+                    shape: {
+                      y: animStartCoordY,
+                      height: 0
+                    }
+                  },
+                  updateAnimation: {
+                    duration: 600,
+                    easing: 'cubicOut'
+                  }
+                }
+              ];
+
+              const halfBar = barWidth / 2;
+              const gapPad = 6;
+
+              if (catIdx === 0) {
+                const lineY = api.coord([0, avgVal])[1];
+                const nextCenterX = api.coord([1, avgVal])[0];
+                const x1 = topCoord[0] + halfBar + gapPad;
+                const x2 = nextCenterX - halfBar - gapPad;
+
+                if (x2 > x1) {
+                  children.push({
+                    type: 'line',
+                    silent: true,
+                    shape: { x1, y1: lineY, x2, y2: lineY },
+                    style: {
+                      stroke: '#555',
+                      lineWidth: 1.4,
+                      lineDash: [4, 3]
+                    }
+                  });
+                }
+              }
+
+              if (catIdx === 1) {
+                const lineY = api.coord([1, monthVal])[1];
+                const nextCenterX = api.coord([2, monthVal])[0];
+                const x1 = topCoord[0] + halfBar + gapPad;
+                const x2 = nextCenterX - halfBar - gapPad;
+
+                if (x2 > x1) {
+                  children.push({
+                    type: 'line',
+                    silent: true,
+                    shape: { x1, y1: lineY, x2, y2: lineY },
+                    style: {
+                      stroke: '#555',
+                      lineWidth: 1.4,
+                      lineDash: [4, 3]
+                    }
+                  });
+                }
+              }
+
+              if (isMonth) {
+                const boxW = Math.max(78, labelText.length * 11 + 24);
+                const boxH = 32;
+                const boxX = topCoord[0] - boxW / 2;
+                const isBottom = rawVal < 0;
+                const boxY = isBottom ? bottomCoord[1] + 12 : y - boxH - 12;
+
+                const triPoints = isBottom
+                  ? [
+                      [topCoord[0] - 6, boxY],
+                      [topCoord[0] + 6, boxY],
+                      [topCoord[0], boxY - 6]
+                    ]
+                  : [
+                      [topCoord[0] - 6, boxY + boxH],
+                      [topCoord[0] + 6, boxY + boxH],
+                      [topCoord[0], boxY + boxH + 6]
+                    ];
+
+                children.push({
+                  type: 'rect',
+                  shape: { x: boxX, y: boxY, width: boxW, height: boxH, r: 6 },
+                  style: { fill: '#23272f' }
+                });
+                children.push({
+                  type: 'polygon',
+                  shape: { points: triPoints },
+                  style: { fill: '#23272f' }
+                });
+                children.push({
+                  type: 'text',
+                  style: {
+                    text: labelText,
+                    x: topCoord[0],
+                    y: boxY + boxH / 2,
+                    fill: labelColor,
+                    font: 'bold 14px sans-serif',
+                    textAlign: 'center',
+                    textVerticalAlign: 'middle'
+                  }
+                });
+              } else {
+                const isBottom = rawVal < 0;
+                const textY = isBottom ? bottomCoord[1] + 15 : y - 13;
+                children.push({
+                  type: 'text',
+                  style: {
+                    text: labelText,
+                    x: topCoord[0],
+                    y: textY,
+                    fill: labelColor,
+                    font: 'bold 15px sans-serif',
+                    textAlign: 'center',
+                    textVerticalAlign: 'middle'
+                  }
+                });
+              }
+
+              return { type: 'group', children };
+            },
+            data: bars
+          }
+        ]
+      };
+
+      instance.setOption(option, true);
+    }
+
+    function renderFromInputs(recreate = false) {
+      const title = document.getElementById('input-title').value.trim() || '실적 추이';
+      const unit = document.getElementById('input-unit').value.trim();
+      const avgVal = parseFloat(document.getElementById('input-avg').value) || 0;
+      const monthVal = parseFloat(document.getElementById('input-month').value) || 0;
+
+      drawWaterfallChart({ title, unit, avgVal, monthVal }, recreate);
+    }
+
+    function applyPreset(title, unit, avgVal, monthVal) {
+      document.getElementById('input-title').value = title;
+      document.getElementById('input-unit').value = unit;
+      document.getElementById('input-avg').value = avgVal;
+      document.getElementById('input-month').value = monthVal;
+      renderFromInputs(true);
+    }
+
+    ['input-title', 'input-unit', 'input-avg', 'input-month'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', () => renderFromInputs(false));
+    });
+
+    window.addEventListener('resize', () => chart && chart.resize());
+
+    // 최초 진입 시에도 등장 애니메이션 재생
+    renderFromInputs(true);
+  </script>
+</body>
+</html>
